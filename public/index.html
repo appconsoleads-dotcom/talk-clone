@@ -4,15 +4,33 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#FF6B1A">
-<title>TalkKaro — તમારી પ્રોફાઈલ</title>
+<title>TalkKaro — Live Video Call</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Sora:wght@400;600;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 
-<!-- ===================== PROFILE SETUP SCREEN ===================== -->
-<main id="setupScreen" class="screen setup">
+<!-- ===================== SCREEN 1: LANDING (Video Call button only) ===================== -->
+<main id="landingScreen" class="screen landing">
+  <div class="grain"></div>
+  <header class="topbar">
+    <div class="wordmark">Talk<span>Karo</span></div>
+  </header>
+
+  <section class="hero landing-hero">
+    <p class="eyebrow">Live Video Call</p>
+    <h1>Real લોકો સાથે,<br>Live <em>Video Call.</em></h1>
+    <p class="sub">પોતાની પ્રોફાઈલ બનાવો અને ઓનલાઈન લોકોને વોઇસ કે વિડિયો કૉલ કરો.</p>
+
+    <button id="videoCallEntryBtn" class="cta-btn big-cta">
+      🎥 Video Call શરૂ કરો
+    </button>
+  </section>
+</main>
+
+<!-- ===================== SCREEN 2: PROFILE SETUP ===================== -->
+<main id="setupScreen" class="screen setup hidden">
   <div class="grain"></div>
   <header class="topbar">
     <div class="wordmark">Talk<span>Karo</span></div>
@@ -55,7 +73,7 @@
   </section>
 </main>
 
-<!-- ===================== EXPLORE GRID SCREEN ===================== -->
+<!-- ===================== SCREEN 3: EXPLORE GRID (real profiles) ===================== -->
 <section id="exploreScreen" class="screen explore hidden">
   <header class="explore-topbar">
     <div class="wordmark small">Talk<span>Karo</span></div>
@@ -97,7 +115,7 @@
   <button id="cancelOutgoingBtn" class="ghost-btn">રદ કરો</button>
 </div>
 
-<!-- ===================== CALL SCREEN ===================== -->
+<!-- ===================== SCREEN 4: LIVE VIDEO/VOICE CALL ===================== -->
 <section id="callScreen" class="screen chat hidden">
   <header class="chat-topbar">
     <div class="wordmark small">Talk<span>Karo</span></div>

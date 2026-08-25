@@ -57,6 +57,8 @@ button, input { font-family: inherit; }
 .cta-btn { display:flex; align-items:center; justify-content:center; gap:10px; background:var(--orange); color:#1a1108; border:none; border-radius:12px; padding:16px; font-size:1.02rem; font-weight:700; cursor:pointer; width:100%; transition:opacity .15s, background .15s; }
 .cta-btn:disabled { opacity:0.4; cursor:not-allowed; }
 .cta-btn:not(:disabled):hover { background:var(--orange-deep); }
+.landing-hero { margin-top:22vh; }
+.big-cta { font-size:1.1rem; padding:20px; box-shadow:0 12px 30px rgba(255,107,26,0.25); }
 .disclaimer { font-size:0.74rem; color:#7a6a5c; text-align:center; margin:0; }
 
 /* ---------- explore grid screen ---------- */

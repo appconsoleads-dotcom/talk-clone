@@ -1,6 +1,8 @@
 const socket = io();
 
 // ---------- Elements ----------
+const landingScreen = document.getElementById('landingScreen');
+const videoCallEntryBtn = document.getElementById('videoCallEntryBtn');
 const setupScreen = document.getElementById('setupScreen');
 const cameraInput = document.getElementById('cameraInput');
 const galleryInput = document.getElementById('galleryInput');
@@ -64,6 +66,12 @@ const ICE_SERVERS = {
     { urls: 'stun:stun1.l.google.com:19302' }
   ]
 };
+
+// ---------- Screen 1 -> Screen 2 ----------
+videoCallEntryBtn.addEventListener('click', () => {
+  landingScreen.classList.add('hidden');
+  setupScreen.classList.remove('hidden');
+});
 
 // ---------- Photo capture & compression ----------
 function handlePhotoFile(file) {
