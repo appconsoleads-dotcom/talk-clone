@@ -1,7 +1,7 @@
 {
-  "name": "talkkaro-clone",
-  "version": "1.0.0",
-  "description": "Anonymous random text/voice/video chat website",
+  "name": "talkkaro-profiles",
+  "version": "2.0.0",
+  "description": "Real-user profile directory with photo, name, and direct voice/video calling",
   "main": "server.js",
   "scripts": {
     "start": "node server.js"

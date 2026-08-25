@@ -1,42 +1,62 @@
-document.getElementById('year').textContent = new Date().getFullYear();
-
 const socket = io();
 
-// ---------- Landing screen state ----------
-const landing = document.getElementById('landing');
+// ---------- Elements ----------
+const setupScreen = document.getElementById('setupScreen');
+const cameraInput = document.getElementById('cameraInput');
+const galleryInput = document.getElementById('galleryInput');
+const photoPreview = document.getElementById('photoPreview');
+const photoImg = document.getElementById('photoImg');
+const photoPlaceholder = document.getElementById('photoPlaceholder');
 const nicknameInput = document.getElementById('nicknameInput');
-const modeBtns = document.querySelectorAll('.mode-btn');
-const startBtn = document.getElementById('startBtn');
+const continueBtn = document.getElementById('continueBtn');
+
+const exploreScreen = document.getElementById('exploreScreen');
+const meAvatar = document.getElementById('meAvatar');
+const meName = document.getElementById('meName');
 const onlineCountEl = document.getElementById('onlineCount');
+const gridEl = document.getElementById('grid');
+const emptyState = document.getElementById('emptyState');
 
-const searchOverlay = document.getElementById('searchOverlay');
-const cancelSearchBtn = document.getElementById('cancelSearchBtn');
+const incomingCallModal = document.getElementById('incomingCallModal');
+const incomingPhoto = document.getElementById('incomingPhoto');
+const incomingName = document.getElementById('incomingName');
+const incomingModeEl = document.getElementById('incomingMode');
+const declineBtn = document.getElementById('declineBtn');
+const acceptBtn = document.getElementById('acceptBtn');
 
-const chatScreen = document.getElementById('chatScreen');
+const outgoingCallOverlay = document.getElementById('outgoingCallOverlay');
+const outgoingPhoto = document.getElementById('outgoingPhoto');
+const outgoingName = document.getElementById('outgoingName');
+const cancelOutgoingBtn = document.getElementById('cancelOutgoingBtn');
+
+const callScreen = document.getElementById('callScreen');
 const partnerNameEl = document.getElementById('partnerName');
-const nextBtn = document.getElementById('nextBtn');
-const stopBtn = document.getElementById('stopBtn');
-
+const endCallBtn = document.getElementById('endCallBtn');
 const videoArea = document.getElementById('videoArea');
 const localVideo = document.getElementById('localVideo');
 const remoteVideo = document.getElementById('remoteVideo');
 const micBtn = document.getElementById('micBtn');
 const camBtn = document.getElementById('camBtn');
+const voiceArea = document.getElementById('voiceArea');
+const voicePartnerPhoto = document.getElementById('voicePartnerPhoto');
+const voicePartnerName = document.getElementById('voicePartnerName');
+const voiceMicBtn = document.getElementById('voiceMicBtn');
 
 const messagesEl = document.getElementById('messages');
 const messageForm = document.getElementById('messageForm');
 const messageInput = document.getElementById('messageInput');
-const typingIndicator = document.getElementById('typingIndicator');
-
 const toastEl = document.getElementById('toast');
 
-let currentMode = 'text';
+// ---------- State ----------
+let myPhoto = null; // compressed dataURL
+let myName = '';
+let onlineProfiles = [];
+let pendingIncoming = null; // { fromId, fromNickname, fromPhoto, mode }
+let pendingOutgoingTargetId = null;
 let localStream = null;
 let peerConnection = null;
-let isInitiator = false;
-let micOn = true;
-let camOn = true;
-let typingTimeout = null;
+let currentCallMode = null; // 'video' | 'voice'
+let micOn = true, camOn = true;
 
 const ICE_SERVERS = {
   iceServers: [
@@ -45,82 +65,191 @@ const ICE_SERVERS = {
   ]
 };
 
-// ---------- Mode toggle ----------
-modeBtns.forEach((btn) => {
-  btn.addEventListener('click', () => {
-    modeBtns.forEach((b) => b.classList.remove('active'));
-    btn.classList.add('active');
-    currentMode = btn.dataset.mode;
-  });
-});
-
-// ---------- Start button ----------
-startBtn.addEventListener('click', () => {
-  const nickname = nicknameInput.value.trim() || `Guest${Math.floor(Math.random() * 9000 + 1000)}`;
-  beginSearch(nickname, currentMode);
-});
-
-nicknameInput.addEventListener('keydown', (e) => {
-  if (e.key === 'Enter') startBtn.click();
-});
-
-function beginSearch(nickname, mode) {
-  landing.classList.add('hidden');
-  searchOverlay.classList.remove('hidden');
-  socket.emit('join-queue', { nickname, mode });
+// ---------- Photo capture & compression ----------
+function handlePhotoFile(file) {
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = (e) => {
+    const img = new Image();
+    img.onload = () => {
+      const size = 480; // square output, keeps payload small
+      const canvas = document.createElement('canvas');
+      canvas.width = size;
+      canvas.height = size;
+      const ctx = canvas.getContext('2d');
+      const scale = Math.max(size / img.width, size / img.height);
+      const w = img.width * scale, h = img.height * scale;
+      ctx.drawImage(img, (size - w) / 2, (size - h) / 2, w, h);
+      myPhoto = canvas.toDataURL('image/jpeg', 0.82);
+      photoImg.src = myPhoto;
+      photoImg.classList.remove('hidden');
+      photoPlaceholder.classList.add('hidden');
+      updateContinueState();
+    };
+    img.src = e.target.result;
+  };
+  reader.readAsDataURL(file);
 }
 
-cancelSearchBtn.addEventListener('click', () => {
-  socket.emit('leave-queue');
-  searchOverlay.classList.add('hidden');
-  landing.classList.remove('hidden');
+cameraInput.addEventListener('change', (e) => handlePhotoFile(e.target.files[0]));
+galleryInput.addEventListener('change', (e) => handlePhotoFile(e.target.files[0]));
+
+nicknameInput.addEventListener('input', updateContinueState);
+function updateContinueState() {
+  myName = nicknameInput.value.trim();
+  continueBtn.disabled = !(myName && myPhoto);
+}
+
+continueBtn.addEventListener('click', () => {
+  if (!myName || !myPhoto) return;
+  socket.emit('register-profile', { nickname: myName, photo: myPhoto });
+  meAvatar.src = myPhoto;
+  meName.textContent = myName;
+  setupScreen.classList.add('hidden');
+  exploreScreen.classList.remove('hidden');
 });
 
-// ---------- Socket events ----------
-socket.on('online-count', (count) => {
-  onlineCountEl.textContent = count;
+// ---------- Explore grid ----------
+socket.on('profiles-updated', (list) => {
+  onlineProfiles = list;
+  renderGrid();
 });
 
-socket.on('status', ({ state }) => {
-  if (state === 'waiting') {
-    document.querySelector('.searching-text').textContent = 'કોઈ અજાણ્યાની શોધ ચાલુ છે…';
+function renderGrid() {
+  onlineCountEl.textContent = onlineProfiles.length;
+  gridEl.innerHTML = '';
+  if (onlineProfiles.length === 0) {
+    emptyState.classList.remove('hidden');
+    return;
   }
+  emptyState.classList.add('hidden');
+
+  onlineProfiles.forEach((p) => {
+    const card = document.createElement('div');
+    card.className = 'profile-card';
+
+    const media = p.photo
+      ? `<img src="${p.photo}" alt="${escapeHtml(p.nickname)}">`
+      : `<div class="no-photo">${escapeHtml((p.nickname || '?')[0].toUpperCase())}</div>`;
+
+    card.innerHTML = `
+      ${media}
+      <div class="card-fade"></div>
+      <div class="card-online-badge"><span class="pulse-dot"></span>Online</div>
+      <div class="card-name">${escapeHtml(p.nickname)}</div>
+      <div class="card-call-row">
+        <button class="card-call-btn voice" data-id="${p.id}" data-mode="voice">📞 Voice</button>
+        <button class="card-call-btn video" data-id="${p.id}" data-mode="video">🎥 Video</button>
+      </div>
+      ${p.busy ? `<div class="card-busy">કૉલમાં વ્યસ્ત</div>` : ''}
+    `;
+    gridEl.appendChild(card);
+  });
+
+  gridEl.querySelectorAll('.card-call-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const id = btn.dataset.id;
+      const mode = btn.dataset.mode;
+      startOutgoingCall(id, mode);
+    });
+  });
+}
+
+function escapeHtml(str) {
+  const div = document.createElement('div');
+  div.textContent = str;
+  return div.innerHTML;
+}
+
+// ---------- Outgoing call ----------
+function startOutgoingCall(targetId, mode) {
+  const target = onlineProfiles.find((p) => p.id === targetId);
+  if (!target || target.busy) return;
+  pendingOutgoingTargetId = targetId;
+  currentCallMode = mode;
+  outgoingPhoto.src = target.photo || '';
+  outgoingName.textContent = `${target.nickname} ને કૉલ કરી રહ્યા છીએ…`;
+  outgoingCallOverlay.classList.remove('hidden');
+  socket.emit('call-request', { targetId, mode });
+}
+
+cancelOutgoingBtn.addEventListener('click', () => {
+  if (pendingOutgoingTargetId) socket.emit('call-cancel', { targetId: pendingOutgoingTargetId });
+  outgoingCallOverlay.classList.add('hidden');
+  pendingOutgoingTargetId = null;
 });
 
-socket.on('matched', async ({ roomId, partnerNickname, initiator }) => {
-  isInitiator = initiator;
-  searchOverlay.classList.add('hidden');
-  chatScreen.classList.remove('hidden');
-  partnerNameEl.textContent = partnerNickname || 'Stranger';
-  document.getElementById('remoteLabel').textContent = partnerNickname || 'Stranger';
-  messagesEl.innerHTML = '';
-  addSystemMessage(`${partnerNickname || 'Stranger'} સાથે જોડાયા. Say hi 👋`);
+socket.on('call-declined', () => {
+  outgoingCallOverlay.classList.add('hidden');
+  pendingOutgoingTargetId = null;
+  showToast('કૉલ decline કરવામાં આવ્યો.');
+});
 
-  if (currentMode === 'video') {
+socket.on('call-failed', ({ reason }) => {
+  outgoingCallOverlay.classList.add('hidden');
+  pendingOutgoingTargetId = null;
+  showToast(reason === 'busy' ? 'એ યુઝર હાલ કૉલમાં વ્યસ્ત છે.' : 'એ યુઝર ઓફલાઈન થઈ ગયું.');
+});
+
+// ---------- Incoming call ----------
+socket.on('incoming-call', (data) => {
+  pendingIncoming = data;
+  incomingPhoto.src = data.fromPhoto || '';
+  incomingName.textContent = data.fromNickname;
+  incomingModeEl.textContent = data.mode === 'video' ? 'video call…' : 'voice call…';
+  incomingCallModal.classList.remove('hidden');
+});
+
+socket.on('call-cancelled', () => {
+  incomingCallModal.classList.add('hidden');
+  pendingIncoming = null;
+});
+
+declineBtn.addEventListener('click', () => {
+  if (pendingIncoming) socket.emit('call-response', { callerId: pendingIncoming.fromId, accepted: false });
+  incomingCallModal.classList.add('hidden');
+  pendingIncoming = null;
+});
+
+acceptBtn.addEventListener('click', () => {
+  if (!pendingIncoming) return;
+  socket.emit('call-response', { callerId: pendingIncoming.fromId, accepted: true, mode: pendingIncoming.mode });
+  incomingCallModal.classList.add('hidden');
+  pendingIncoming = null;
+});
+
+// ---------- Call connected ----------
+socket.on('call-connected', async ({ roomId, mode, initiator, partnerNickname, partnerPhoto }) => {
+  outgoingCallOverlay.classList.add('hidden');
+  pendingOutgoingTargetId = null;
+  currentCallMode = mode;
+
+  exploreScreen.classList.add('hidden');
+  callScreen.classList.remove('hidden');
+  partnerNameEl.textContent = partnerNickname;
+  messagesEl.innerHTML = '';
+  addSystemMessage(`${partnerNickname} સાથે જોડાયા 👋`);
+
+  if (mode === 'video') {
     videoArea.classList.remove('hidden');
-    await setupMedia();
-    await setupPeerConnection();
-    if (isInitiator) await createOffer();
+    voiceArea.classList.add('hidden');
+    document.getElementById('remoteLabel').textContent = partnerNickname;
+    await setupMedia(true);
   } else {
     videoArea.classList.add('hidden');
+    voiceArea.classList.remove('hidden');
+    voicePartnerPhoto.src = partnerPhoto || '';
+    voicePartnerName.textContent = partnerNickname;
+    await setupMedia(false);
   }
+
+  await setupPeerConnection();
+  if (initiator) await createOffer();
 });
 
-socket.on('partner-left', () => {
-  showToast('અજાણ્યાએ ચેટ છોડી દીધી. બીજા સાથે જોડાવવા "Next" દબાવો.');
-  addSystemMessage('Stranger has disconnected.');
-  teardownCall();
-});
-
-socket.on('chat-message', ({ text, from }) => {
-  addMessage(text, 'them');
-  typingIndicator.classList.add('hidden');
-});
-
-socket.on('typing', () => {
-  typingIndicator.classList.remove('hidden');
-  clearTimeout(typingTimeout);
-  typingTimeout = setTimeout(() => typingIndicator.classList.add('hidden'), 1500);
+socket.on('call-ended', () => {
+  showToast('બીજી વ્યક્તિએ કૉલ કાપી નાખ્યો.');
+  endCallCleanup();
 });
 
 // ---------- WebRTC signaling ----------
@@ -131,49 +260,47 @@ socket.on('webrtc-offer', async ({ offer }) => {
   await peerConnection.setLocalDescription(answer);
   socket.emit('webrtc-answer', { answer });
 });
-
 socket.on('webrtc-answer', async ({ answer }) => {
-  if (peerConnection) {
-    await peerConnection.setRemoteDescription(new RTCSessionDescription(answer));
-  }
+  if (peerConnection) await peerConnection.setRemoteDescription(new RTCSessionDescription(answer));
 });
-
 socket.on('webrtc-ice-candidate', async ({ candidate }) => {
   if (peerConnection && candidate) {
-    try {
-      await peerConnection.addIceCandidate(new RTCIceCandidate(candidate));
-    } catch (err) {
-      console.warn('ICE candidate error', err);
-    }
+    try { await peerConnection.addIceCandidate(new RTCIceCandidate(candidate)); }
+    catch (err) { console.warn('ICE error', err); }
   }
 });
 
-// ---------- Media / WebRTC setup ----------
-async function setupMedia() {
+async function setupMedia(withVideo) {
   try {
-    localStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
-    localVideo.srcObject = localStream;
+    localStream = await navigator.mediaDevices.getUserMedia({ video: withVideo, audio: true });
+    if (withVideo) localVideo.srcObject = localStream;
   } catch (err) {
-    showToast('કેમેરા/માઈક એક્સેસ ન મળ્યું. ટેક્સ્ટ ચેટ ચાલુ રાખો.');
-    console.error(err);
+    showToast('કેમેરા/માઈક એક્સેસ ન મળ્યું.');
   }
 }
 
 async function setupPeerConnection() {
   peerConnection = new RTCPeerConnection(ICE_SERVERS);
-
   if (localStream) {
     localStream.getTracks().forEach((track) => peerConnection.addTrack(track, localStream));
   }
-
   peerConnection.ontrack = (event) => {
-    remoteVideo.srcObject = event.streams[0];
-  };
-
-  peerConnection.onicecandidate = (event) => {
-    if (event.candidate) {
-      socket.emit('webrtc-ice-candidate', { candidate: event.candidate });
+    if (currentCallMode === 'video') {
+      remoteVideo.srcObject = event.streams[0];
+    } else {
+      // voice-only: attach remote audio via a hidden element
+      let audioEl = document.getElementById('remoteAudio');
+      if (!audioEl) {
+        audioEl = document.createElement('audio');
+        audioEl.id = 'remoteAudio';
+        audioEl.autoplay = true;
+        document.body.appendChild(audioEl);
+      }
+      audioEl.srcObject = event.streams[0];
     }
+  };
+  peerConnection.onicecandidate = (event) => {
+    if (event.candidate) socket.emit('webrtc-ice-candidate', { candidate: event.candidate });
   };
 }
 
@@ -183,18 +310,21 @@ async function createOffer() {
   socket.emit('webrtc-offer', { offer });
 }
 
-function teardownCall() {
-  if (peerConnection) {
-    peerConnection.close();
-    peerConnection = null;
-  }
-  if (localStream) {
-    localStream.getTracks().forEach((t) => t.stop());
-    localStream = null;
-  }
+function endCallCleanup() {
+  if (peerConnection) { peerConnection.close(); peerConnection = null; }
+  if (localStream) { localStream.getTracks().forEach((t) => t.stop()); localStream = null; }
   remoteVideo.srcObject = null;
   localVideo.srcObject = null;
+  const audioEl = document.getElementById('remoteAudio');
+  if (audioEl) audioEl.srcObject = null;
+  callScreen.classList.add('hidden');
+  exploreScreen.classList.remove('hidden');
 }
+
+endCallBtn.addEventListener('click', () => {
+  socket.emit('end-call');
+  endCallCleanup();
+});
 
 // ---------- Chat ----------
 messageForm.addEventListener('submit', (e) => {
@@ -205,10 +335,7 @@ messageForm.addEventListener('submit', (e) => {
   addMessage(text, 'me');
   messageInput.value = '';
 });
-
-messageInput.addEventListener('input', () => {
-  socket.emit('typing');
-});
+socket.on('chat-message', ({ text }) => addMessage(text, 'them'));
 
 function addMessage(text, who) {
   const div = document.createElement('div');
@@ -217,7 +344,6 @@ function addMessage(text, who) {
   messagesEl.appendChild(div);
   messagesEl.scrollTop = messagesEl.scrollHeight;
 }
-
 function addSystemMessage(text) {
   const div = document.createElement('div');
   div.className = 'msg system';
@@ -226,30 +352,18 @@ function addSystemMessage(text) {
   messagesEl.scrollTop = messagesEl.scrollHeight;
 }
 
-// ---------- Controls ----------
-nextBtn.addEventListener('click', () => {
-  teardownCall();
-  socket.emit('next', { mode: currentMode });
-  searchOverlay.classList.remove('hidden');
-  chatScreen.classList.add('hidden');
-  document.querySelector('.searching-text').textContent = 'આગળના અજાણ્યાની શોધ ચાલુ છે…';
-});
-
-stopBtn.addEventListener('click', () => {
-  teardownCall();
-  socket.emit('stop');
-  chatScreen.classList.add('hidden');
-  landing.classList.remove('hidden');
-});
-
-micBtn.addEventListener('click', () => {
+// ---------- Mic/cam controls ----------
+micBtn.addEventListener('click', () => toggleMic(micBtn));
+voiceMicBtn.addEventListener('click', () => toggleMic(voiceMicBtn));
+function toggleMic(btn) {
   if (!localStream) return;
   micOn = !micOn;
   localStream.getAudioTracks().forEach((t) => (t.enabled = micOn));
-  micBtn.classList.toggle('off', !micOn);
-  micBtn.textContent = micOn ? '🎤' : '🔇';
-});
-
+  [micBtn, voiceMicBtn].forEach((b) => {
+    b.classList.toggle('off', !micOn);
+    b.textContent = micOn ? '🎤' : '🔇';
+  });
+}
 camBtn.addEventListener('click', () => {
   if (!localStream) return;
   camOn = !camOn;
