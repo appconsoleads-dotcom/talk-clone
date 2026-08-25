@@ -64,9 +64,10 @@ button, input { font-family: inherit; }
 /* ---------- explore grid screen ---------- */
 .screen.explore { min-height:100vh; padding-bottom:30px; }
 .explore-topbar { display:flex; align-items:center; justify-content:space-between; padding:16px 18px; border-bottom:1px solid var(--border); background:var(--bg-raised); position:sticky; top:0; z-index:10; }
-.me-chip { display:flex; align-items:center; gap:8px; background:var(--card); border:1px solid var(--border); padding:5px 12px 5px 5px; border-radius:999px; }
+.me-chip { display:flex; align-items:center; gap:8px; background:var(--card); border:1px solid var(--border); padding:5px 8px 5px 5px; border-radius:999px; }
 .me-chip img { width:28px; height:28px; border-radius:50%; object-fit:cover; background:var(--orange); }
 .me-chip span { font-size:0.82rem; font-weight:600; }
+.chip-clear { width:20px; height:20px; border-radius:50%; border:none; background:var(--bg); color:var(--cream-dim); font-size:0.7rem; cursor:pointer; display:flex; align-items:center; justify-content:center; padding:0; }
 
 .online-strip { display:flex; align-items:center; gap:8px; padding:14px 18px 6px; font-size:0.85rem; color:var(--cream-dim); font-weight:600; }
 

@@ -75,11 +75,14 @@ const rooms = new Map(); // roomId -> { members: [id, id] }
 function publicProfile(id) {
   const p = profiles.get(id);
   if (!p || p.status !== 'approved') return null;
-  return { id, nickname: p.nickname, photo: p.photo, busy: !!p.roomId };
+  return { id, nickname: p.nickname, photo: p.photo, busy: !!p.roomId, createdAt: p.createdAt };
 }
 
 function approvedList() {
-  return Array.from(profiles.keys()).map(publicProfile).filter(Boolean);
+  return Array.from(profiles.keys())
+    .map(publicProfile)
+    .filter(Boolean)
+    .sort((a, b) => b.createdAt - a.createdAt); // newest profile first
 }
 
 function broadcastProfiles() {
@@ -165,9 +168,16 @@ io.on('connection', (socket) => {
       nickname: cleanNickname,
       photo: cleanPhoto,
       roomId: null,
-      status: 'approved' // ⚠️ moderation bypassed — every photo goes live immediately, unchecked
+      status: 'approved', // ⚠️ moderation bypassed — every photo goes live immediately, unchecked
+      createdAt: Date.now()
     });
     socket.emit('profile-approved');
+    broadcastProfiles();
+  });
+
+  socket.on('clear-profile', () => {
+    leaveRoom(socket.id);
+    profiles.delete(socket.id);
     broadcastProfiles();
   });
 

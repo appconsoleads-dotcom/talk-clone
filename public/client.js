@@ -54,6 +54,24 @@ const messageForm = document.getElementById('messageForm');
 const messageInput = document.getElementById('messageInput');
 const toastEl = document.getElementById('toast');
 
+// ---------- Saved-profile persistence (survives refresh) ----------
+const SAVED_PROFILE_KEY = 'talkkaro_profile';
+
+function saveProfileLocally(name, photo) {
+  try {
+    localStorage.setItem(SAVED_PROFILE_KEY, JSON.stringify({ name, photo }));
+  } catch (err) { /* storage full/unavailable — profile just won't survive refresh */ }
+}
+function loadSavedProfile() {
+  try {
+    const raw = localStorage.getItem(SAVED_PROFILE_KEY);
+    return raw ? JSON.parse(raw) : null;
+  } catch (err) { return null; }
+}
+function clearSavedProfile() {
+  try { localStorage.removeItem(SAVED_PROFILE_KEY); } catch (err) { /* ignore */ }
+}
+
 // ---------- State ----------
 let myPhoto = null; // compressed dataURL
 let myName = '';
@@ -80,9 +98,41 @@ videoCallEntryBtn.addEventListener('click', () => {
   exploreScreen.classList.remove('hidden');
 });
 
+// ---------- Auto-restore saved profile on page load / refresh ----------
+const savedProfile = loadSavedProfile();
+if (savedProfile && savedProfile.name && savedProfile.photo) {
+  myName = savedProfile.name;
+  myPhoto = savedProfile.photo;
+  landingScreen.classList.add('hidden');
+  setupScreen.classList.add('hidden');
+  exploreScreen.classList.remove('hidden');
+  // pre-fill the setup form too, in case they open it later to change their photo
+  nicknameInput.value = myName;
+  photoImg.src = myPhoto;
+  photoImg.classList.remove('hidden');
+  photoPlaceholder.classList.add('hidden');
+  updateContinueState();
+  socket.emit('register-profile', { nickname: myName, photo: myPhoto });
+}
+
 // Entry points into profile setup (Screen 2), reachable from the grid at any time
 makeProfileBtn.addEventListener('click', () => openSetupScreen());
 createFirstProfileBtn.addEventListener('click', () => openSetupScreen());
+
+document.getElementById('changeProfileBtn').addEventListener('click', () => {
+  socket.emit('clear-profile');
+  clearSavedProfile();
+  hasProfile = false;
+  myName = '';
+  myPhoto = null;
+  meChip.classList.add('hidden');
+  makeProfileBtn.classList.remove('hidden');
+  nicknameInput.value = '';
+  photoImg.classList.add('hidden');
+  photoPlaceholder.classList.remove('hidden');
+  updateContinueState();
+  openSetupScreen();
+});
 
 function openSetupScreen() {
   exploreScreen.classList.add('hidden');
@@ -145,6 +195,7 @@ socket.on('profile-status', ({ status }) => {
 
 socket.on('profile-approved', () => {
   hasProfile = true;
+  saveProfileLocally(myName, myPhoto);
   meAvatar.src = myPhoto;
   meName.textContent = myName;
   meChip.classList.remove('hidden');
@@ -163,6 +214,7 @@ socket.on('profile-approved', () => {
 
 socket.on('profile-rejected', ({ reason }) => {
   hasProfile = false;
+  clearSavedProfile();
   pendingScreen.classList.add('hidden');
   setupScreen.classList.remove('hidden');
   photoImg.classList.add('hidden');

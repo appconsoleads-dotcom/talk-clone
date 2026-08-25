@@ -17,6 +17,21 @@ accept or decline.
 - Voice-only mode now has its own screen (avatar + name, no camera
   used) alongside the existing video mode.
 
+## Profile persistence across refresh
+
+Your name + photo are saved in the browser's `localStorage` once your
+profile is created. On refresh, the page skips straight back to the
+Explore screen and silently re-registers you with the server (a
+refresh always gets a new server-side connection, so this
+re-registration is required — the server itself doesn't remember you
+between refreshes, only your browser does).
+
+New profiles also sort to the **top** of the Explore grid (most
+recently created first), so a fresh signup is immediately visible.
+
+Tap the **✕** next to your name/photo (top right, Explore screen) to
+clear your saved profile and set up a new one.
+
 ## ⚠️ Photo moderation is currently OFF
 
 Every profile photo is approved automatically the instant someone
