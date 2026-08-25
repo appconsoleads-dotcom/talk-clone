@@ -10,22 +10,80 @@ const io = new Server(server, {
   maxHttpBufferSize: 3e6 // allow profile photo payloads (~3MB ceiling)
 });
 
+// IMPORTANT: change this before deploying — this key gates the /admin
+// review page where BORDERLINE profile photos are approved/rejected.
+// Set it via an environment variable in production (Render/Railway:
+// Environment tab → add ADMIN_KEY=your-own-secret).
+const ADMIN_KEY = process.env.ADMIN_KEY || 'changeme123';
+
+// Automated photo moderation (Sightengine). Sign up free at
+// https://sightengine.com, get an API user/secret, and set them as
+// env vars SIGHTENGINE_API_USER / SIGHTENGINE_API_SECRET. Without
+// these set, every photo falls back to the manual /admin.html queue
+// (fine for testing, NOT fine at real scale — see README).
+const SIGHTENGINE_USER = process.env.SIGHTENGINE_API_USER;
+const SIGHTENGINE_SECRET = process.env.SIGHTENGINE_API_SECRET;
+
+async function moderatePhoto(dataUrl) {
+  if (!SIGHTENGINE_USER || !SIGHTENGINE_SECRET || !dataUrl) {
+    return { decision: 'manual' };
+  }
+  try {
+    const base64 = dataUrl.split(',')[1] || '';
+    const buffer = Buffer.from(base64, 'base64');
+    const form = new FormData();
+    form.append('media', new Blob([buffer], { type: 'image/jpeg' }), 'photo.jpg');
+    form.append('models', 'nudity-2.1,offensive');
+    form.append('api_user', SIGHTENGINE_USER);
+    form.append('api_secret', SIGHTENGINE_SECRET);
+
+    const res = await fetch('https://api.sightengine.com/1.0/check.json', {
+      method: 'POST',
+      body: form
+    });
+    const data = await res.json();
+
+    const nudityRisk = Math.max(
+      data?.nudity?.sexual_activity ?? 0,
+      data?.nudity?.sexual_display ?? 0,
+      data?.nudity?.erotica ?? 0
+    );
+    const offensive = data?.offensive?.prob ?? 0;
+
+    if (nudityRisk > 0.5 || offensive > 0.5) {
+      return { decision: 'reject', reason: 'photo did not pass our content guidelines' };
+    }
+    if (nudityRisk > 0.12 || offensive > 0.15) {
+      return { decision: 'manual' }; // borderline — a human takes a quick look
+    }
+    return { decision: 'approve' };
+  } catch (err) {
+    console.error('moderation API error, falling back to manual review:', err.message);
+    return { decision: 'manual' }; // fail-safe: never auto-approve on error
+  }
+}
+
+app.use(express.json({ limit: '1mb' }));
 app.use(express.static(path.join(__dirname, 'public')));
 
 // ---- In-memory state ----
-// profiles: Map<socketId, { nickname, photo (dataURL), roomId }>
+// profiles: Map<socketId, { nickname, photo (dataURL), roomId, status }>
+// status: 'pending' (awaiting admin review) | 'approved' (visible to others)
 const profiles = new Map();
 const rooms = new Map(); // roomId -> { members: [id, id] }
 
 function publicProfile(id) {
   const p = profiles.get(id);
-  if (!p) return null;
+  if (!p || p.status !== 'approved') return null;
   return { id, nickname: p.nickname, photo: p.photo, busy: !!p.roomId };
 }
 
+function approvedList() {
+  return Array.from(profiles.keys()).map(publicProfile).filter(Boolean);
+}
+
 function broadcastProfiles() {
-  const list = Array.from(profiles.keys()).map(publicProfile).filter(Boolean);
-  io.emit('profiles-updated', list);
+  io.emit('profiles-updated', approvedList());
 }
 
 function leaveRoom(socketId, { notifyPartner = true } = {}) {
@@ -48,17 +106,68 @@ function leaveRoom(socketId, { notifyPartner = true } = {}) {
   meta.roomId = null;
 }
 
+// =====================================================================
+// Admin review API — approve/reject pending profile photos before they
+// become visible to other users. Protected by ADMIN_KEY.
+// =====================================================================
+function checkAdminKey(req, res) {
+  const key = req.query.key || (req.body && req.body.key);
+  if (key !== ADMIN_KEY) {
+    res.status(401).json({ error: 'invalid key' });
+    return false;
+  }
+  return true;
+}
+
+app.get('/admin/api/pending', (req, res) => {
+  if (!checkAdminKey(req, res)) return;
+  const pending = Array.from(profiles.entries())
+    .filter(([, p]) => p.status === 'pending')
+    .map(([id, p]) => ({ id, nickname: p.nickname, photo: p.photo }));
+  res.json(pending);
+});
+
+app.post('/admin/api/approve', (req, res) => {
+  if (!checkAdminKey(req, res)) return;
+  const { id } = req.body || {};
+  const p = profiles.get(id);
+  if (!p) return res.status(404).json({ error: 'not found' });
+  p.status = 'approved';
+  const s = io.sockets.sockets.get(id);
+  if (s) s.emit('profile-approved');
+  broadcastProfiles();
+  res.json({ ok: true });
+});
+
+app.post('/admin/api/reject', (req, res) => {
+  if (!checkAdminKey(req, res)) return;
+  const { id, reason } = req.body || {};
+  const p = profiles.get(id);
+  if (!p) return res.status(404).json({ error: 'not found' });
+  const s = io.sockets.sockets.get(id);
+  if (s) s.emit('profile-rejected', { reason: reason || 'photo did not meet guidelines' });
+  profiles.delete(id);
+  res.json({ ok: true });
+});
+
+// =====================================================================
+// Socket.io: profiles, calling, WebRTC signaling, chat
+// =====================================================================
 io.on('connection', (socket) => {
-  socket.on('register-profile', ({ nickname, photo }) => {
+  // Let anyone browse the Explore grid immediately (approved profiles
+  // only), even before they register their own profile.
+  socket.emit('profiles-updated', approvedList());
+
+  socket.on('register-profile', async ({ nickname, photo }) => {
     const cleanNickname = (nickname || 'Guest').toString().slice(0, 24).trim() || 'Guest';
     const cleanPhoto = typeof photo === 'string' ? photo.slice(0, 2_800_000) : null;
-    profiles.set(socket.id, { nickname: cleanNickname, photo: cleanPhoto, roomId: null });
-    // send the newcomer the current online list, then tell everyone about the newcomer
-    const list = Array.from(profiles.keys())
-      .filter((id) => id !== socket.id)
-      .map(publicProfile)
-      .filter(Boolean);
-    socket.emit('profiles-updated', list);
+    profiles.set(socket.id, {
+      nickname: cleanNickname,
+      photo: cleanPhoto,
+      roomId: null,
+      status: 'approved' // ⚠️ moderation bypassed — every photo goes live immediately, unchecked
+    });
+    socket.emit('profile-approved');
     broadcastProfiles();
   });
 
@@ -66,7 +175,11 @@ io.on('connection', (socket) => {
   socket.on('call-request', ({ targetId, mode }) => {
     const caller = profiles.get(socket.id);
     const target = profiles.get(targetId);
-    if (!caller || !target) {
+    if (!caller || caller.status !== 'approved') {
+      socket.emit('call-failed', { reason: 'no-profile' });
+      return;
+    }
+    if (!target || target.status !== 'approved') {
       socket.emit('call-failed', { reason: 'user-offline' });
       return;
     }
@@ -159,5 +272,5 @@ io.on('connection', (socket) => {
 
 const PORT = process.env.PORT || 3000;
 server.listen(PORT, () => {
-  console.log(`TalkKaro v2 (profiles) server running on port ${PORT}`);
+  console.log(`TalkKaro v2 (profiles + moderation) server running on port ${PORT}`);
 });

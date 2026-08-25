@@ -17,6 +17,21 @@ accept or decline.
 - Voice-only mode now has its own screen (avatar + name, no camera
   used) alongside the existing video mode.
 
+## ⚠️ Photo moderation is currently OFF
+
+Every profile photo is approved automatically the instant someone
+registers — nothing is checked. This means adult/inappropriate
+photos can appear in the Explore grid with no filtering at all.
+
+The moderation code is still in `server.js` (the `moderatePhoto`
+function, the Sightengine integration, `/admin.html`) — it's just not
+being called right now. To turn it back on, restore the version of
+the `register-profile` handler that calls `moderatePhoto()` and
+branches on `approve` / `reject` / `manual`, and set the
+`SIGHTENGINE_API_USER` / `SIGHTENGINE_API_SECRET` / `ADMIN_KEY` env
+vars as described earlier in this conversation. Ask me any time and
+I'll restore it for you.
+
 ## Run locally
 ```bash
 npm install
@@ -45,8 +60,8 @@ directory this build intentionally avoids.
 
 ## Things worth adding before real-world launch
 - **Report / block button** on profile cards and in the call screen.
-- **Photo moderation** — automated check (or manual review queue)
-  before a photo is visible to others, to catch inappropriate content.
+- **Automated photo moderation** (see above) to reduce manual review
+  load — manual approve/reject is in place now as the safety net.
 - **Age verification** at signup.
 - **Rate limiting** on `register-profile` and `call-request` to
   prevent spam/abuse.

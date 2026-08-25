@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="gu">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>TalkKaro — Admin Review</title>
+<style>
+  * { box-sizing: border-box; }
+  body { background:#191411; color:#fff8f0; font-family:'Inter',sans-serif; margin:0; padding:20px; }
+  h1 { font-size:1.3rem; margin:0 0 4px; }
+  .sub { color:#cbbfb2; font-size:0.85rem; margin:0 0 20px; }
+  .key-row { display:flex; gap:8px; margin-bottom:24px; }
+  .key-row input { flex:1; background:#241d18; border:1px solid #3d2e23; border-radius:10px; padding:12px; color:#fff8f0; font-size:0.95rem; }
+  .key-row button { background:#ff6b1a; border:none; border-radius:10px; padding:12px 18px; font-weight:700; color:#1a1108; cursor:pointer; }
+  #grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(220px, 1fr)); gap:16px; }
+  .card { background:#241d18; border:1px solid #3d2e23; border-radius:14px; overflow:hidden; }
+  .card img { width:100%; aspect-ratio:1; object-fit:cover; display:block; background:#000; }
+  .card .info { padding:12px; }
+  .card .name { font-weight:700; margin:0 0 10px; }
+  .card .row { display:flex; gap:8px; }
+  .card button { flex:1; border:none; border-radius:8px; padding:9px 0; font-weight:700; cursor:pointer; font-size:0.85rem; }
+  .approve { background:#4ade80; color:#0a1108; }
+  .reject { background:transparent; border:1px solid #ff4d4d !important; color:#ff4d4d; }
+  .empty { color:#cbbfb2; text-align:center; padding:60px 20px; }
+  .status { font-size:0.8rem; color:#cbbfb2; margin-bottom:16px; }
+</style>
+</head>
+<body>
+  <h1>TalkKaro — Profile Photo Review</h1>
+  <p class="sub">નવા profile ફોટા અહીં approve/reject કરો — approve કરો ત્યારે જ એ ફોટો બીજા યુઝર્સને Explore grid માં દેખાય.</p>
+
+  <div class="key-row">
+    <input type="password" id="keyInput" placeholder="Admin key નાખો">
+    <button id="loadBtn">Load Pending</button>
+  </div>
+
+  <p class="status" id="statusLine"></p>
+  <div id="grid"></div>
+
+<script>
+const keyInput = document.getElementById('keyInput');
+const loadBtn = document.getElementById('loadBtn');
+const grid = document.getElementById('grid');
+const statusLine = document.getElementById('statusLine');
+
+const savedKey = localStorage.getItem('talkkaro_admin_key');
+if (savedKey) keyInput.value = savedKey;
+
+loadBtn.addEventListener('click', loadPending);
+keyInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') loadPending(); });
+
+async function loadPending() {
+  const key = keyInput.value.trim();
+  if (!key) return;
+  localStorage.setItem('talkkaro_admin_key', key);
+  statusLine.textContent = 'Loading…';
+  try {
+    const res = await fetch(`/admin/api/pending?key=${encodeURIComponent(key)}`);
+    if (res.status === 401) {
+      statusLine.textContent = '❌ ખોટી key.';
+      grid.innerHTML = '';
+      return;
+    }
+    const list = await res.json();
+    renderGrid(list);
+    statusLine.textContent = `${list.length} profile(s) review માટે pending છે.`;
+  } catch (err) {
+    statusLine.textContent = 'Error: ' + err.message;
+  }
+}
+
+function renderGrid(list) {
+  grid.innerHTML = '';
+  if (list.length === 0) {
+    grid.innerHTML = '<p class="empty">હાલમાં કોઈ pending profile નથી 🎉</p>';
+    return;
+  }
+  list.forEach((p) => {
+    const card = document.createElement('div');
+    card.className = 'card';
+    card.innerHTML = `
+      <img src="${p.photo || ''}" alt="${escapeHtml(p.nickname)}">
+      <div class="info">
+        <p class="name">${escapeHtml(p.nickname)}</p>
+        <div class="row">
+          <button class="approve" data-id="${p.id}">✓ Approve</button>
+          <button class="reject" data-id="${p.id}">✕ Reject</button>
+        </div>
+      </div>
+    `;
+    grid.appendChild(card);
+  });
+
+  grid.querySelectorAll('.approve').forEach((btn) => {
+    btn.addEventListener('click', () => act('approve', btn.dataset.id));
+  });
+  grid.querySelectorAll('.reject').forEach((btn) => {
+    btn.addEventListener('click', () => act('reject', btn.dataset.id));
+  });
+}
+
+async function act(action, id) {
+  const key = keyInput.value.trim();
+  await fetch(`/admin/api/${action}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ id, key })
+  });
+  loadPending();
+}
+
+function escapeHtml(str) {
+  const div = document.createElement('div');
+  div.textContent = str || '';
+  return div.innerHTML;
+}
+
+if (savedKey) loadPending();
+</script>
+</body>
+</html>

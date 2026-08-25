@@ -4,6 +4,8 @@ const socket = io();
 const landingScreen = document.getElementById('landingScreen');
 const videoCallEntryBtn = document.getElementById('videoCallEntryBtn');
 const setupScreen = document.getElementById('setupScreen');
+const pendingScreen = document.getElementById('pendingScreen');
+const backToGridBtn = document.getElementById('backToGridBtn');
 const cameraInput = document.getElementById('cameraInput');
 const galleryInput = document.getElementById('galleryInput');
 const photoPreview = document.getElementById('photoPreview');
@@ -13,11 +15,14 @@ const nicknameInput = document.getElementById('nicknameInput');
 const continueBtn = document.getElementById('continueBtn');
 
 const exploreScreen = document.getElementById('exploreScreen');
+const meChip = document.getElementById('meChip');
 const meAvatar = document.getElementById('meAvatar');
 const meName = document.getElementById('meName');
+const makeProfileBtn = document.getElementById('makeProfileBtn');
 const onlineCountEl = document.getElementById('onlineCount');
 const gridEl = document.getElementById('grid');
 const emptyState = document.getElementById('emptyState');
+const createFirstProfileBtn = document.getElementById('createFirstProfileBtn');
 
 const incomingCallModal = document.getElementById('incomingCallModal');
 const incomingPhoto = document.getElementById('incomingPhoto');
@@ -52,6 +57,8 @@ const toastEl = document.getElementById('toast');
 // ---------- State ----------
 let myPhoto = null; // compressed dataURL
 let myName = '';
+let hasProfile = false;
+let pendingCallIntent = null; // { targetId, mode } — set when a guest taps call before creating a profile
 let onlineProfiles = [];
 let pendingIncoming = null; // { fromId, fromNickname, fromPhoto, mode }
 let pendingOutgoingTargetId = null;
@@ -67,10 +74,25 @@ const ICE_SERVERS = {
   ]
 };
 
-// ---------- Screen 1 -> Screen 2 ----------
+// ---------- Screen 1 -> Screen 3 (browse Explore grid immediately, no profile needed yet) ----------
 videoCallEntryBtn.addEventListener('click', () => {
   landingScreen.classList.add('hidden');
+  exploreScreen.classList.remove('hidden');
+});
+
+// Entry points into profile setup (Screen 2), reachable from the grid at any time
+makeProfileBtn.addEventListener('click', () => openSetupScreen());
+createFirstProfileBtn.addEventListener('click', () => openSetupScreen());
+
+function openSetupScreen() {
+  exploreScreen.classList.add('hidden');
   setupScreen.classList.remove('hidden');
+  backToGridBtn.classList.toggle('hidden', !hasProfile);
+}
+
+backToGridBtn.addEventListener('click', () => {
+  setupScreen.classList.add('hidden');
+  exploreScreen.classList.remove('hidden');
 });
 
 // ---------- Photo capture & compression ----------
@@ -111,10 +133,44 @@ function updateContinueState() {
 continueBtn.addEventListener('click', () => {
   if (!myName || !myPhoto) return;
   socket.emit('register-profile', { nickname: myName, photo: myPhoto });
+});
+
+// ---------- Registration result ----------
+socket.on('profile-status', ({ status }) => {
+  if (status === 'pending') {
+    setupScreen.classList.add('hidden');
+    pendingScreen.classList.remove('hidden');
+  }
+});
+
+socket.on('profile-approved', () => {
+  hasProfile = true;
   meAvatar.src = myPhoto;
   meName.textContent = myName;
+  meChip.classList.remove('hidden');
+  makeProfileBtn.classList.add('hidden');
+  pendingScreen.classList.add('hidden');
   setupScreen.classList.add('hidden');
   exploreScreen.classList.remove('hidden');
+  showToast('તમારું પ્રોફાઈલ live થઈ ગયું ✅');
+
+  if (pendingCallIntent) {
+    const { targetId, mode } = pendingCallIntent;
+    pendingCallIntent = null;
+    startOutgoingCall(targetId, mode);
+  }
+});
+
+socket.on('profile-rejected', ({ reason }) => {
+  hasProfile = false;
+  pendingScreen.classList.add('hidden');
+  setupScreen.classList.remove('hidden');
+  photoImg.classList.add('hidden');
+  photoPlaceholder.classList.remove('hidden');
+  myPhoto = null;
+  updateContinueState();
+  pendingCallIntent = null;
+  showToast(`તમારો ફોટો reject થયો: ${reason || 'guidelines ને અનુસરતો નથી'}. બીજો ફોટો try કરો.`);
 });
 
 // ---------- Explore grid ----------
@@ -124,15 +180,16 @@ socket.on('profiles-updated', (list) => {
 });
 
 function renderGrid() {
-  onlineCountEl.textContent = onlineProfiles.length;
+  const visibleProfiles = onlineProfiles.filter((p) => p.id !== socket.id);
+  onlineCountEl.textContent = visibleProfiles.length;
   gridEl.innerHTML = '';
-  if (onlineProfiles.length === 0) {
+  if (visibleProfiles.length === 0) {
     emptyState.classList.remove('hidden');
     return;
   }
   emptyState.classList.add('hidden');
 
-  onlineProfiles.forEach((p) => {
+  visibleProfiles.forEach((p) => {
     const card = document.createElement('div');
     card.className = 'profile-card';
 
@@ -158,6 +215,14 @@ function renderGrid() {
     btn.addEventListener('click', () => {
       const id = btn.dataset.id;
       const mode = btn.dataset.mode;
+      if (!hasProfile) {
+        // Guest browsing without a profile yet — send them to create one first,
+        // then resume this exact call automatically.
+        pendingCallIntent = { targetId: id, mode };
+        openSetupScreen();
+        showToast('પહેલા તમારું પ્રોફાઈલ બનાવો, પછી કૉલ આપોઆપ શરૂ થશે.');
+        return;
+      }
       startOutgoingCall(id, mode);
     });
   });
@@ -196,7 +261,9 @@ socket.on('call-declined', () => {
 socket.on('call-failed', ({ reason }) => {
   outgoingCallOverlay.classList.add('hidden');
   pendingOutgoingTargetId = null;
-  showToast(reason === 'busy' ? 'એ યુઝર હાલ કૉલમાં વ્યસ્ત છે.' : 'એ યુઝર ઓફલાઈન થઈ ગયું.');
+  if (reason === 'busy') showToast('એ યુઝર હાલ કૉલમાં વ્યસ્ત છે.');
+  else if (reason === 'no-profile') showToast('પહેલા તમારું પ્રોફાઈલ બનાવો.');
+  else showToast('એ યુઝર ઓફલાઈન થઈ ગયું.');
 });
 
 // ---------- Incoming call ----------
