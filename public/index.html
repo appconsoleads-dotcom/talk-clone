@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="gu">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#FF6B1A">
+<title>TalkKaro — Anonymous પર Karo</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@400;600;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<!-- ===================== LANDING SCREEN ===================== -->
+<main id="landing" class="screen landing">
+  <div class="grain"></div>
+
+  <header class="topbar">
+    <div class="wordmark">Talk<span>Karo</span></div>
+    <div class="online-pill"><span class="pulse-dot"></span><span id="onlineCount">–</span> online</div>
+  </header>
+
+  <section class="hero">
+    <p class="eyebrow">અજાણ્યા સાથે વાત કરો</p>
+    <h1>ટાઈપ કરો, બોલો,<br>જુઓ — <em>karo.</em></h1>
+    <p class="sub">કોઈ સાઈન-અપ નહીં. કોઈ પ્રોફાઇલ નહીં. ફક્ત એક નામ નાખો ને દુનિયાભરના કોઈ અજાણ્યા સાથે જોડાઈ જાઓ.</p>
+
+    <div class="entry-card">
+      <label class="field">
+        <span>તમારું નામ (nickname)</span>
+        <input type="text" id="nicknameInput" placeholder="દા.ત. Rahi, Foxy_92..." maxlength="24" autocomplete="off">
+      </label>
+
+      <div class="mode-toggle" role="tablist">
+        <button class="mode-btn active" data-mode="text" role="tab">
+          <svg viewBox="0 0 24 24" width="18" height="18"><path fill="currentColor" d="M4 4h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H8l-4 4V6a2 2 0 0 1 2-2z"/></svg>
+          ટેક્સ્ટ
+        </button>
+        <button class="mode-btn" data-mode="video" role="tab">
+          <svg viewBox="0 0 24 24" width="18" height="18"><path fill="currentColor" d="M17 10.5V7a1 1 0 0 0-1-1H4a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-3.5l4 4v-11l-4 4z"/></svg>
+          વોઇસ / વિડિયો
+        </button>
+      </div>
+
+      <button id="startBtn" class="cta-btn">
+        અજાણ્યા સાથે જોડાઓ
+        <svg viewBox="0 0 24 24" width="18" height="18"><path fill="currentColor" d="M5 12h14M13 6l6 6-6 6"/></svg>
+      </button>
+      <p class="disclaimer">18+ · આદરપૂર્વક વર્તન કરો · વાંધાજનક વર્તન માટે તરત જ સ્કિપ/રિપોર્ટ કરો</p>
+    </div>
+  </section>
+
+  <section class="how">
+    <div class="how-card">
+      <span class="how-num">નામ</span>
+      <p>ફક્ત nickname નાખો — ઈમેલ, ફોન, પાસવર્ડ કંઈ નહીં.</p>
+    </div>
+    <div class="how-card">
+      <span class="how-num">મોડ</span>
+      <p>ટેક્સ્ટ ચેટ કે વોઇસ/વિડિયો — તમારી પસંદગી.</p>
+    </div>
+    <div class="how-card">
+      <span class="how-num">Karo</span>
+      <p>એક ક્લિકમાં અજાણ્યા સાથે જોડાઈ જાઓ, ગમે ત્યારે "Next" દબાવો.</p>
+    </div>
+  </section>
+
+  <footer class="foot">© <span id="year"></span> TalkKaro Clone — demo build</footer>
+</main>
+
+<!-- ===================== SEARCHING OVERLAY ===================== -->
+<div id="searchOverlay" class="overlay hidden">
+  <div class="radar">
+    <div class="radar-ring r1"></div>
+    <div class="radar-ring r2"></div>
+    <div class="radar-ring r3"></div>
+    <div class="radar-core"></div>
+  </div>
+  <p class="searching-text">કોઈ અજાણ્યાની શોધ ચાલુ છે…</p>
+  <button id="cancelSearchBtn" class="ghost-btn">રદ કરો</button>
+</div>
+
+<!-- ===================== CHAT / CALL SCREEN ===================== -->
+<section id="chatScreen" class="screen chat hidden">
+  <header class="chat-topbar">
+    <div class="wordmark small">Talk<span>Karo</span></div>
+    <div class="partner-info">
+      <span class="live-dot"></span>
+      <span id="partnerName">Stranger</span>
+    </div>
+    <div class="chat-actions">
+      <button id="nextBtn" class="pill-btn accent">Next ⟳</button>
+      <button id="stopBtn" class="pill-btn danger">બંધ કરો ✕</button>
+    </div>
+  </header>
+
+  <div class="chat-body">
+    <!-- Video area (shown only in video mode) -->
+    <div id="videoArea" class="video-area hidden">
+      <div class="video-tile remote">
+        <video id="remoteVideo" autoplay playsinline></video>
+        <span class="tile-label" id="remoteLabel">Stranger</span>
+      </div>
+      <div class="video-tile local">
+        <video id="localVideo" autoplay playsinline muted></video>
+        <span class="tile-label">તમે</span>
+      </div>
+      <div class="call-controls">
+        <button id="micBtn" class="round-btn" title="Mute/Unmute">🎤</button>
+        <button id="camBtn" class="round-btn" title="Camera On/Off">🎥</button>
+      </div>
+    </div>
+
+    <!-- Text chat panel -->
+    <div id="textPanel" class="text-panel">
+      <div id="messages" class="messages"></div>
+      <div class="typing-indicator hidden" id="typingIndicator">Stranger ટાઈપ કરી રહ્યા છે…</div>
+      <form id="messageForm" class="message-form">
+        <input type="text" id="messageInput" placeholder="મેસેજ લખો…" autocomplete="off" maxlength="2000">
+        <button type="submit" class="send-btn" aria-label="Send">
+          <svg viewBox="0 0 24 24" width="20" height="20"><path fill="currentColor" d="M3 20l18-8L3 4v6l12 2-12 2v6z"/></svg>
+        </button>
+      </form>
+    </div>
+  </div>
+</section>
+
+<!-- Toast for partner-left / system messages -->
+<div id="toast" class="toast hidden"></div>
+
+<script src="/socket.io/socket.io.js"></script>
+<script src="client.js"></script>
+</body>
+</html>
